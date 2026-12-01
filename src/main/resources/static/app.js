@@ -13,6 +13,9 @@
   var DEFAULT_PRESET_DAYS = 30;
   var LATE_LIMIT = 20;
   var SVG_NS = 'http://www.w3.org/2000/svg';
+  var THEME_KEY = 'ops-dashboard-theme';
+  var THEMES = ['light', 'dark'];
+  var DARK_QUERY = '(prefers-color-scheme: dark)';
 
   // ---------- API client ----------
 
@@ -97,6 +100,17 @@
     return { from: toIso(end - days * 86400000), to: toIso(end) };
   }
 
+  /**
+   * The theme to show. A saved 'light' or 'dark' wins; anything else saved is ignored.
+   * With nothing saved, follow the OS: dark when it prefers dark, otherwise light.
+   */
+  function resolveTheme(stored, prefersDark) {
+    if (THEMES.indexOf(stored) !== -1) {
+      return stored;
+    }
+    return prefersDark ? 'dark' : 'light';
+  }
+
   /** Whole days from today to a date. Negative when the date has passed. */
   function daysUntil(iso, today) {
     return Math.round((parseIso(iso) - parseIso(today)) / 86400000);
@@ -112,6 +126,7 @@
       form: document.getElementById('range-form'),
       from: document.getElementById('range-from'),
       to: document.getElementById('range-to'),
+      themeToggle: document.getElementById('theme-toggle'),
       presets: [7, 30, 90].map(function (days) {
         return { days: days, button: document.getElementById('preset-' + days) };
       }),
@@ -136,7 +151,9 @@
       tickets: [],
       vendors: [],
       error: null,
-      vendorsError: null
+      vendorsError: null,
+      theme: null,
+      themeChosen: false
     };
 
     function svgEl(name, attrs, text) {
@@ -287,6 +304,49 @@
       });
     }
 
+    // ---------- Theme ----------
+
+    // Colours live in style.css; here we only pick which set applies, via data-theme on <html>.
+    var view = document.defaultView || {};
+    var darkQuery = view.matchMedia ? view.matchMedia(DARK_QUERY) : null;
+
+    // Storage can be blocked (private mode, browser policy). Then the choice lasts for this page only.
+    function readSavedTheme() {
+      try {
+        return view.localStorage.getItem(THEME_KEY);
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function saveTheme(theme) {
+      try {
+        view.localStorage.setItem(THEME_KEY, theme);
+      } catch (e) {
+        // Nothing to do: state.themeChosen still keeps the choice for this page.
+      }
+    }
+
+    function applyTheme(theme) {
+      state.theme = theme;
+      document.documentElement.setAttribute('data-theme', theme);
+      els.themeToggle.textContent = theme === 'dark' ? 'Light theme' : 'Dark theme';
+    }
+
+    /** The user picked a theme: show it, remember it, and stop following the OS. */
+    function setTheme(theme) {
+      state.themeChosen = true;
+      applyTheme(theme);
+      saveTheme(theme);
+    }
+
+    /** OS appearance changed. Follow it unless the user has chosen a theme, here or in another tab. */
+    function onOsThemeChange(event) {
+      if (!state.themeChosen) {
+        applyTheme(resolveTheme(readSavedTheme(), event.matches));
+      }
+    }
+
     // ---------- Loading ----------
 
     function load(from, to) {
@@ -345,6 +405,15 @@
       });
     });
 
+    els.themeToggle.addEventListener('click', function () {
+      setTheme(state.theme === 'dark' ? 'light' : 'dark');
+    });
+
+    applyTheme(resolveTheme(readSavedTheme(), Boolean(darkQuery && darkQuery.matches)));
+    if (darkQuery && darkQuery.addEventListener) {
+      darkQuery.addEventListener('change', onOsThemeChange);
+    }
+
     var ready = api.health().then(function (health) {
       state.today = health.today;
       var range = applyPreset(DEFAULT_PRESET_DAYS, state.today);
@@ -359,6 +428,7 @@
       state: state,
       load: load,
       selectPreset: selectPreset,
+      setTheme: setTheme,
       api: api
     };
   }
@@ -372,7 +442,8 @@
     formatMoney: formatMoney,
     barWidths: barWidths,
     applyPreset: applyPreset,
-    daysUntil: daysUntil
+    daysUntil: daysUntil,
+    resolveTheme: resolveTheme
   };
 
   if (typeof module !== 'undefined') {

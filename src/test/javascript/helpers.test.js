@@ -1,6 +1,6 @@
 const { requireApp } = require('./setup/loadApp');
 
-const { formatRate, formatMoney, barWidths, applyPreset, daysUntil } = requireApp();
+const { formatRate, formatMoney, barWidths, applyPreset, daysUntil, resolveTheme } = requireApp();
 
 describe('formatRate', () => {
   test('renders a ratio as a percentage with one decimal', () => {
@@ -69,5 +69,22 @@ describe('daysUntil', () => {
 
   test('is negative for a date that has passed', () => {
     expect(daysUntil('2026-09-01', '2026-09-21')).toBe(-20);
+  });
+});
+
+describe('resolveTheme', () => {
+  test('a saved theme wins over the OS preference', () => {
+    expect(resolveTheme('light', true)).toBe('light');
+    expect(resolveTheme('dark', false)).toBe('dark');
+  });
+
+  test('with nothing saved, follows the OS: dark when it prefers dark, otherwise light', () => {
+    expect(resolveTheme(null, true)).toBe('dark');
+    expect(resolveTheme(null, false)).toBe('light');
+  });
+
+  test('ignores a saved value that is not light or dark', () => {
+    expect(resolveTheme('purple', true)).toBe('dark');
+    expect(resolveTheme('', false)).toBe('light');
   });
 });

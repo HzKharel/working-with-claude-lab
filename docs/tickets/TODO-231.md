@@ -27,6 +27,12 @@ and label colours of the two SVG charts.
   in the dark theme.
 - **AC-3** The choice is persisted in `localStorage` and restored on load, so a
   refresh keeps the theme the user picked.
+- **AC-4** When no theme is saved, the dashboard follows the OS setting
+  (`prefers-color-scheme`). If the OS has no preference, or the browser can't report
+  one, it uses light. A saved choice always wins over the OS setting.
+- **AC-5** While no theme is saved, the dashboard follows the OS setting as it changes,
+  with no refresh (for example, the OS switching to dark at sunset). Once a theme is
+  saved, OS changes no longer affect the dashboard.
 
 Fences:
 
@@ -34,9 +40,10 @@ Fences:
 - Frontend only: no Java changes.
 - No new dependencies (no npm packages, no Maven dependencies).
 
-## Open questions
+## Decisions
 
-- Default theme when nothing is stored: light, dark, or follow the OS setting?
+- Default theme when nothing is stored: follow the OS setting (AC-4), live while the
+  page is open (AC-5). See `docs/plans/TODO-231/plan-02.md`.
 
 ## Definition of done
 
