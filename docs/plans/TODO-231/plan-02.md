@@ -2,7 +2,7 @@
 
 **Ticket:** [`docs/tickets/TODO-231.md`](../../tickets/TODO-231.md)
 **Revision:** 02
-**Status:** Approved
+**Status:** Superseded by [plan-03](plan-03.md)
 **Baseline:** Jest 45/45 passing, Java 25 tests
 **Fences:** Frontend only. No Java changes. No new dependencies. If this plan and the ticket disagree, the ticket wins.
 

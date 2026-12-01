@@ -73,18 +73,18 @@ describe('daysUntil', () => {
 });
 
 describe('resolveTheme', () => {
-  test('a saved theme wins over the OS preference', () => {
-    expect(resolveTheme('light', true)).toBe('light');
-    expect(resolveTheme('dark', false)).toBe('dark');
+  test('uses a saved light or dark', () => {
+    expect(resolveTheme('light')).toBe('light');
+    expect(resolveTheme('dark')).toBe('dark');
   });
 
-  test('with nothing saved, follows the OS: dark when it prefers dark, otherwise light', () => {
-    expect(resolveTheme(null, true)).toBe('dark');
-    expect(resolveTheme(null, false)).toBe('light');
+  test('with nothing saved, gives dark', () => {
+    expect(resolveTheme(null)).toBe('dark');
+    expect(resolveTheme(undefined)).toBe('dark');
   });
 
-  test('ignores a saved value that is not light or dark', () => {
-    expect(resolveTheme('purple', true)).toBe('dark');
-    expect(resolveTheme('', false)).toBe('light');
+  test('ignores a saved value that is not light or dark, and gives dark', () => {
+    expect(resolveTheme('purple')).toBe('dark');
+    expect(resolveTheme('')).toBe('dark');
   });
 });

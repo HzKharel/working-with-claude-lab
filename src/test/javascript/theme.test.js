@@ -1,6 +1,6 @@
 const fs = require('fs');
 const path = require('path');
-const { loadApp, APP_PATH } = require('./setup/loadApp');
+const { loadApp, requireApp, readIndexHtml, APP_PATH } = require('./setup/loadApp');
 
 const CSS_PATH = path.join(path.dirname(APP_PATH), 'style.css');
 const STORAGE_KEY = 'ops-dashboard-theme';
@@ -14,26 +14,14 @@ function toggle() {
   return document.getElementById('theme-toggle');
 }
 
-/**
- * Fake the OS appearance setting. jsdom has no matchMedia, so the app falls back to
- * light unless a test calls this. switchTo() simulates the OS changing while the page
- * is open.
- */
+/** Fake an OS that prefers the given appearance. jsdom has no matchMedia of its own. */
 function stubOs(prefersDark) {
-  const listeners = [];
-  const query = {
+  window.matchMedia = jest.fn(() => ({
     matches: prefersDark,
     media: '(prefers-color-scheme: dark)',
-    addEventListener: (type, fn) => { if (type === 'change') listeners.push(fn); },
+    addEventListener: () => {},
     removeEventListener: () => {}
-  };
-  window.matchMedia = jest.fn(() => query);
-  return {
-    switchTo(dark) {
-      query.matches = dark;
-      listeners.forEach((fn) => fn({ matches: dark, media: query.media }));
-    }
-  };
+  }));
 }
 
 /** One top-level CSS block, e.g. ':root { ... }'. Empty when the stylesheet has none. */
@@ -82,16 +70,16 @@ describe('theme toggle (AC-1)', () => {
   test('sits in the header and switches the theme, naming the theme you will get', async () => {
     await loadApp();
     expect(document.querySelector('#app-header #theme-toggle')).not.toBeNull();
-    expect(theme()).toBe('light');
-    expect(toggle().textContent).toBe('Dark theme');
-
-    toggle().click();
     expect(theme()).toBe('dark');
     expect(toggle().textContent).toBe('Light theme');
 
     toggle().click();
     expect(theme()).toBe('light');
     expect(toggle().textContent).toBe('Dark theme');
+
+    toggle().click();
+    expect(theme()).toBe('dark');
+    expect(toggle().textContent).toBe('Light theme');
   });
 });
 
@@ -99,9 +87,9 @@ describe('setTheme', () => {
   test('ignores anything but light or dark', async () => {
     const { app } = await loadApp();
     app.setTheme('blue');
-    app.setTheme('Dark');
-    expect(theme()).toBe('light');
-    expect(toggle().textContent).toBe('Dark theme');
+    app.setTheme('Light');
+    expect(theme()).toBe('dark');
+    expect(toggle().textContent).toBe('Light theme');
     expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
   });
 });
@@ -110,12 +98,12 @@ describe('saved choice (AC-3)', () => {
   test('a click is saved and restored when the page loads again', async () => {
     await loadApp();
     toggle().click();
-    expect(window.localStorage.getItem(STORAGE_KEY)).toBe('dark');
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBe('light');
 
     document.documentElement.removeAttribute('data-theme');
     await loadApp();
-    expect(theme()).toBe('dark');
-    expect(toggle().textContent).toBe('Light theme');
+    expect(theme()).toBe('light');
+    expect(toggle().textContent).toBe('Dark theme');
   });
 
   test('if storage is blocked, the page still loads and the toggle works for the session', async () => {
@@ -123,55 +111,33 @@ describe('saved choice (AC-3)', () => {
     jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked'); });
     const { app } = await loadApp();
     expect(app.state.error).toBeNull();
-    expect(theme()).toBe('light');
+    expect(theme()).toBe('dark');
 
     toggle().click();
-    expect(theme()).toBe('dark');
+    expect(theme()).toBe('light');
   });
 });
 
-describe('default follows the OS (AC-4)', () => {
-  test('nothing saved and the OS prefers dark: starts dark', async () => {
-    stubOs(true);
+describe('dark by default (AC-4)', () => {
+  test('nothing saved: starts dark, even when the OS prefers light', async () => {
+    stubOs(false);
     await loadApp();
     expect(theme()).toBe('dark');
     expect(toggle().textContent).toBe('Light theme');
   });
 
-  test('nothing saved and the OS prefers light, or cannot say: starts light', async () => {
-    stubOs(false);
-    await loadApp();
-    expect(theme()).toBe('light');
-
-    delete window.matchMedia;
-    document.documentElement.removeAttribute('data-theme');
-    await loadApp();
-    expect(theme()).toBe('light');
-  });
-
-  test('a saved choice wins over the OS preference', async () => {
-    stubOs(true);
+  test('a saved light wins over the dark default', async () => {
     window.localStorage.setItem(STORAGE_KEY, 'light');
     await loadApp();
     expect(theme()).toBe('light');
+    expect(toggle().textContent).toBe('Dark theme');
   });
-});
 
-describe('live OS following (AC-5)', () => {
-  test('follows the OS while nothing is saved, and stops once a theme is chosen', async () => {
-    const os = stubOs(false);
-    await loadApp();
-    expect(theme()).toBe('light');
-
-    os.switchTo(true);
-    expect(theme()).toBe('dark');
-    expect(toggle().textContent).toBe('Light theme');
-
-    toggle().click();
-    expect(theme()).toBe('light');
-    os.switchTo(false);
-    os.switchTo(true);
-    expect(theme()).toBe('light');
+  test('index.html is already dark before app.js runs, matching the default in app.js', () => {
+    const html = readIndexHtml();
+    const page = new DOMParser().parseFromString(html, 'text/html');
+    expect(page.documentElement.getAttribute('data-theme')).toBe(requireApp().resolveTheme(null));
+    expect(page.getElementById('theme-toggle').textContent).toBe('Light theme');
   });
 });
 

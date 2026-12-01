@@ -15,7 +15,7 @@
   var SVG_NS = 'http://www.w3.org/2000/svg';
   var THEME_KEY = 'ops-dashboard-theme';
   var THEMES = ['light', 'dark'];
-  var DARK_QUERY = '(prefers-color-scheme: dark)';
+  var DEFAULT_THEME = 'dark'; // Also set on <html> in index.html, so the first paint is already dark.
 
   // ---------- API client ----------
 
@@ -100,15 +100,9 @@
     return { from: toIso(end - days * 86400000), to: toIso(end) };
   }
 
-  /**
-   * The theme to show. A saved 'light' or 'dark' wins; anything else saved is ignored.
-   * With nothing saved, follow the OS: dark when it prefers dark, otherwise light.
-   */
-  function resolveTheme(stored, prefersDark) {
-    if (THEMES.indexOf(stored) !== -1) {
-      return stored;
-    }
-    return prefersDark ? 'dark' : 'light';
+  /** The theme to show: a saved 'light' or 'dark', otherwise dark. The OS setting is ignored. */
+  function resolveTheme(stored) {
+    return THEMES.indexOf(stored) !== -1 ? stored : DEFAULT_THEME;
   }
 
   /** Whole days from today to a date. Negative when the date has passed. */
@@ -152,8 +146,7 @@
       vendors: [],
       error: null,
       vendorsError: null,
-      theme: null,
-      themeChosen: false
+      theme: null
     };
 
     function svgEl(name, attrs, text) {
@@ -308,7 +301,6 @@
 
     // Colours live in style.css; here we only pick which set applies, via data-theme on <html>.
     var view = document.defaultView || {};
-    var darkQuery = view.matchMedia ? view.matchMedia(DARK_QUERY) : null;
 
     // Storage can be blocked (private mode, browser policy). Then the choice lasts for this page only.
     function readSavedTheme() {
@@ -323,7 +315,7 @@
       try {
         view.localStorage.setItem(THEME_KEY, theme);
       } catch (e) {
-        // Nothing to do: state.themeChosen still keeps the choice for this page.
+        // Nothing to do: the choice still applies to this page, it just won't survive a reload.
       }
     }
 
@@ -333,21 +325,13 @@
       els.themeToggle.textContent = theme === 'dark' ? 'Light theme' : 'Dark theme';
     }
 
-    /** The user picked a theme: show it, remember it, and stop following the OS. Anything but light or dark is ignored. */
+    /** The user picked a theme: show it and remember it. Anything but light or dark is ignored. */
     function setTheme(theme) {
       if (THEMES.indexOf(theme) === -1) {
         return;
       }
-      state.themeChosen = true;
       applyTheme(theme);
       saveTheme(theme);
-    }
-
-    /** OS appearance changed. Follow it unless the user has chosen a theme, here or in another tab. */
-    function onOsThemeChange(event) {
-      if (!state.themeChosen) {
-        applyTheme(resolveTheme(readSavedTheme(), event.matches));
-      }
     }
 
     // ---------- Loading ----------
@@ -412,10 +396,7 @@
       setTheme(state.theme === 'dark' ? 'light' : 'dark');
     });
 
-    applyTheme(resolveTheme(readSavedTheme(), Boolean(darkQuery && darkQuery.matches)));
-    if (darkQuery && darkQuery.addEventListener) {
-      darkQuery.addEventListener('change', onOsThemeChange);
-    }
+    applyTheme(resolveTheme(readSavedTheme()));
 
     var ready = api.health().then(function (health) {
       state.today = health.today;
