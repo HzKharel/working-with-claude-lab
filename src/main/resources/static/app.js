@@ -333,8 +333,11 @@
       els.themeToggle.textContent = theme === 'dark' ? 'Light theme' : 'Dark theme';
     }
 
-    /** The user picked a theme: show it, remember it, and stop following the OS. */
+    /** The user picked a theme: show it, remember it, and stop following the OS. Anything but light or dark is ignored. */
     function setTheme(theme) {
+      if (THEMES.indexOf(theme) === -1) {
+        return;
+      }
       state.themeChosen = true;
       applyTheme(theme);
       saveTheme(theme);

@@ -42,6 +42,28 @@ function cssBlock(css, selector) {
   return start === -1 ? '' : css.slice(start, css.indexOf('}', start) + 1);
 }
 
+// Properties that take a colour. Outside the theme blocks their values may only be
+// var(--...) plus sizes and line styles, so a named colour like `white` is caught too.
+const COLOUR_PROPERTY = /^(?:color|fill|stroke|background(?:-color)?|border(?:-(?:top|right|bottom|left))?(?:-color)?|outline(?:-color)?|box-shadow|text-shadow)$/;
+const NON_COLOUR_TOKEN = /^(?:\d*\.?\d+(?:px|rem|em|%)?|solid|dashed|dotted|none|inherit|currentColor|transparent)$/;
+
+/** Every colour written directly in a stylesheet, as 'property: value'. */
+function hardcodedColours(css) {
+  const found = [];
+  const declaration = /([\w-]+)\s*:\s*([^;{}]+);/g;
+  const plain = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  let match;
+  while ((match = declaration.exec(plain)) !== null) {
+    const [, property, value] = match;
+    const rest = value.replace(/var\(--[\w-]+\)/g, ' ').trim();
+    const tokens = rest ? rest.split(/\s+/) : [];
+    if (COLOUR.test(value) || (COLOUR_PROPERTY.test(property) && !tokens.every((t) => NON_COLOUR_TOKEN.test(t)))) {
+      found.push(property + ': ' + value.trim());
+    }
+  }
+  return found;
+}
+
 function variableNames(block) {
   return (block.match(/--[\w-]+(?=\s*:)/g) || []).sort();
 }
@@ -70,6 +92,17 @@ describe('theme toggle (AC-1)', () => {
     toggle().click();
     expect(theme()).toBe('light');
     expect(toggle().textContent).toBe('Dark theme');
+  });
+});
+
+describe('setTheme', () => {
+  test('ignores anything but light or dark', async () => {
+    const { app } = await loadApp();
+    app.setTheme('blue');
+    app.setTheme('Dark');
+    expect(theme()).toBe('light');
+    expect(toggle().textContent).toBe('Dark theme');
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
   });
 });
 
@@ -151,8 +184,15 @@ describe('colours live in CSS variables (AC-2)', () => {
     expect(light).not.toBe('');
     expect(dark).not.toBe('');
     const rest = css.replace(light, '').replace(dark, '');
-    expect(rest).not.toMatch(COLOUR);
+    expect(hardcodedColours(rest)).toEqual([]);
     expect(fs.readFileSync(APP_PATH, 'utf8')).not.toMatch(COLOUR);
+  });
+
+  test('the guard catches hex, rgb() and named colours, and allows variables', () => {
+    expect(hardcodedColours('.a { color: white; border: 1px solid black; fill: #fff; background: rgb(0, 0, 0); }'))
+      .toEqual(['color: white', 'border: 1px solid black', 'fill: #fff', 'background: rgb(0, 0, 0)']);
+    expect(hardcodedColours('.b { color: var(--text); border-left: 4px solid var(--border); border-radius: 4px; }'))
+      .toEqual([]);
   });
 
   test('the dark theme sets every colour variable the light theme defines', () => {

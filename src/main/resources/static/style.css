@@ -99,6 +99,14 @@ body {
   color: var(--text-muted);
 }
 
+/* The date range and the theme toggle sit together on the right of the header. */
+.header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+}
+
 .range-form {
   display: flex;
   flex-wrap: wrap;
